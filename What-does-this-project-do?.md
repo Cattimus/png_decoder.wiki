@@ -1,1 +1,3 @@
-[placeholder text]
+This project is an implementation of a PNG decoder written from scratch in C. It takes a compressed PNG image, decodes the pixel data, then writes it to a BMP image as confirmation it has decoded the image correctly. PNG images are encoded using the DEFLATE compressed data format so this is not as easy as it may at first seem, decoding a PNG requires implementing a fairly complex decompression algorithm.
+
+If you are looking for more in-depth information on how this is accomplished, resources, and information on how one may implement a project similar to this, see [how does this project work](https://github.com/Cattimus/png_decoder/wiki/How-does-this-project-work%3F)
