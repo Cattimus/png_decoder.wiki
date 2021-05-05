@@ -71,7 +71,7 @@ At first glance, it may look complicated, but it's not very. The first line is a
 
 A huffman tree in this context is a binary tree that has been initialized with values so that it may decode data that has been compressed using [huffman coding](http://homes.sice.indiana.edu/yye/lab/teaching/spring2014-C343/huffman.php). Once you have built such a tree, you can decode data from a compressed series of bytes by "pulling" one bit off of a binary data stream at a time. If that bit is 0, you traverse the tree to the left. If that bit is 1, you traverse the tree to the right. When you hit a "leaf" node, you have decoded a symbol.
 
-## How to build huffman trees
+## Setup to huffman trees
 This is the part where things get complicated. So complicated, in fact, that you may ask yourself "oh my god why did I choose this project" many, many times. But do not despair, I shall do my best to explain things in as simple a way as possible. The huffman trees that we will be building are defined in the compressed data. Huffman trees are built by using a series of code lengths, a code length how many bits are in a code. If you know the alphabet beforehand, you can construct a huffman tree with just that sequence of bit lengths. The sequence of steps to do so is defined in [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt), but the instructions there are somewhat nebulous and confusing if you're not a mathematician. I'm going to attempt to simplify them here.
 
 You require these things when attempting to create a huffman tree:
@@ -112,14 +112,42 @@ We've already defined bl_count as the number of code lengths. next_code is an ar
 ### Part 3: 
 Since we've calculated the minimum values for each code length, now all we need to do is increment. In this example next_code 2 is 0. Since the length of this code is 2 we'll be representing it as binary with 2 bits (00). After that we would move to 3. the first value will be 2 (010), after that 3 (011), and then 4 (100) and so on.
 
-We are also given an algorithm for this part of the process:
+We are given an example to accomplish this as well, but I won't be using it since I find it more difficult to understand than it needs to be. Following that rule, our binary tree will look like this:
+
 ```
-for (n = 0;  n <= max_code; n++)
-{
-   len = tree[n].Len;
-   if (len != 0) 
-   {
-       tree[n].Code = next_code[len];
-       next_code[len]++;
-}
+A:  010(2)
+B:  011(3)
+C:  100(4)
+D:  101(5)
+E:  110(6)
+F:   00(0)
+G: 1110(14)
+H: 1111(15)
 ```
+
+Each bit in these codes represents a traversal of our binary tree. 0 is left and 1 is right. thus: 010 is left-right-left, 011 is left-right-right, 1110 is right-right-right-left. The symbol on our leaf node in this case is the letter of the alphabet. If we were given 010 then we would decode `A`, so on and so forth.
+
+Instead of describing the algorithm defined by RFC 1951, I will explain later how to add nodes to the tree using the values calculated in this step, although you may reference the algorithm if you wish.
+
+## How to build a huffman tree
+In essence, to add a node to a huffman tree we will need 3 things:
+1. the symbol to be stored by the node
+2. the code generated above
+3. the length of the code
+
+Given these, we can add this node onto our tree. The steps are as follows:
+1. start at the root node
+2. pull a bit off the code, if it is 0 go left, if it is 1 go right
+3. if the node is NULL, create a new node there
+4. continue until you've iterated for code_length times
+5. assign the current (leaf) node the value of symbol
+
+However, in the data stream, huffman codes are stored backwards. Why is this?
+
+.....
+
+Just to frustrate us I guess, this is the `unadulterated pain` stream after all.
+
+So, to fix this, you must somehow <b>reverse</b> the code you pass to this function. This will allow you to traverse the tree properly and get the intended symbol.
+
+[To be continued later]
