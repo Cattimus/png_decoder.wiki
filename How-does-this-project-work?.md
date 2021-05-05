@@ -45,3 +45,30 @@ FLG contains information that is mostly irrelevant for our simple decoder. Howev
 With all of this accomplished, we have now reached the DEFLATE compressed data, which I like to refer to as `unadulterated pain`
 
 ## DEFLATE Prerequisites:
+Before you can effectively deal with `unadulterated pain`, you must be prepared. This is by far the most complicated part of the project and will require the most time investment. Below is a list of requirements to actually decode this data:
+
+- A binary tree implementation
+- Ability to pull individual bits from a buffer
+- A good understanding of algorithms and pointers
+- Incredible patience
+
+## Huffman trees
+We'll start with binary trees, since they're relatively easy. If you've never been introduced to data structures before, in C they are represented primarily by structs. For a binary tree, you will have a structure called a `node`. Each node holds some data and points to two other nodes. That's why the structure is called a binary tree, each node has a maximum of 2 children (0 and 1). If you would like an example of what a binary tree node structure would look like, here's the node implementation used in this program.
+
+```C
+typedef struct Node node;
+typedef struct Node
+{
+	uint32_t symbol;
+	node* left;
+	node* right;
+
+	int is_leaf;
+}node;
+```
+
+At first glance, it may look complicated, but it's not very. The first line is a `forward declaration`, this works exactly like a forward declaration for functions. We first declare something and then define it later. So why do we have to use that here? because our node contains pointers to other nodes. The main thing our node holds is a `symbol`, which in this case is just a 32-bit integer. `is_leaf` is a flag used to see if a node has any children or not. If a node does not have children, it is said to be a `leaf` node (because it's on the very edge of a tree).
+
+A huffman tree in this context is a binary tree that has been initialized with values so that it may decode data that has been compressed using [huffman coding](http://homes.sice.indiana.edu/yye/lab/teaching/spring2014-C343/huffman.php). Once you have built such a tree, you can decode data from a compressed series of bytes by "pulling" one bit off of a binary data stream at a time. If that bit is 0, you traverse the tree to the left. If that bit is 1, you traverse the tree to the right. When you hit a "leaf" node, you have decoded a symbol.
+
+## How to build huffman trees
