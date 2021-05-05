@@ -31,7 +31,7 @@ At this point, you will read IHDR for file information, then read the data from 
 ## Compressed data
 PNG compressed data is stored in [ZLIB compressed data format](https://tools.ietf.org/rfc/rfc1950.txt) which internally implements the [DEFLATE compressed data format](https://tools.ietf.org/rfc/rfc1951.txt). If you do not wish to continue decoding from scratch at this point, you may use [zlib](https://zlib.net/) to decode the binary data. This means you will skip ahead to the filtering(LINK) section.
 
-Essentially, the compressed data format is one ZLIB stream consisting of a ZLIB header, followed by an unknown of DEFLATE compressed chunks. In order to decode this data, we will need to have an understanding of both formats.
+Essentially, the compressed data format is one ZLIB stream consisting of a ZLIB header, followed by an unknown number of DEFLATE compressed chunks. In order to decode this data, we will need to have an understanding of both formats.
 
 ## ZLIB:
 As per the [ZLIB specification](https://tools.ietf.org/rfc/rfc1950.txt), A zlib stream will always have 2 bytes preceding the compressed data. These are (in order) titled CMF and FLG.
