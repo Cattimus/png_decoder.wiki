@@ -93,7 +93,7 @@ In our example, we have:
 - 1 code of length 2
 - 2 codes of length 4
 
-We store these values in an array called bl_count. bl_count[n] is the number of code lengths where n is the length. For example - bl_count[3] would be 5, bl_count[2] would be 1, and bl_count[4] would be 2. bl_count[1] would be 0 since we have no codes of length 1.
+We store these values in an array called bl_count. `bl_count[n]` is the number of code lengths where n is the length. For example - `bl_count[3]` would be 5, `bl_count[2]` would be 1, and `bl_count[4]` would be 2. `bl_count[1]` would be 0 since we have no codes of length 1.
 
 ### Part 2: 
 In order to find the smallest code for each length, we implement this algorithm defined by rfc 1951:
@@ -107,7 +107,7 @@ for (bits = 1; bits <= MAX_BITS; bits++)
 }
 ```
 
-We've already defined bl_count as the number of code lengths. next_code is an array that stores the smallest code for each code length. These values are calculated with the algorithm above. In this example, next_code[2] is 0, next_code[3] is 2, and next_code[4] is 14.
+We've already defined bl_count as the number of code lengths. next_code is an array that stores the smallest code for each code length. These values are calculated with the algorithm above. In this example, `next_code[2]` is 0, `next_code[3]` is 2, and `next_code[4]` is 14.
 
 ### Part 3: 
 Since we've calculated the minimum values for each code length, now all we need to do is increment. In this example next_code 2 is 0. Since the length of this code is 2 we'll be representing it as binary with 2 bits (00). After that we would move to 3. the first value will be 2 (010), after that 3 (011), and then 4 (100) and so on.
@@ -127,7 +127,7 @@ H: 1111(15)
 
 Each bit in these codes represents a traversal of our binary tree. 0 is left and 1 is right. thus: 010 is left-right-left, 011 is left-right-right, 1110 is right-right-right-left. The symbol on our leaf node in this case is the letter of the alphabet. If we were given 010 then we would decode `A`, so on and so forth.
 
-Instead of describing the algorithm defined by RFC 1951, I will explain later how to add nodes to the tree using the values calculated in this step, although you may reference the algorithm if you wish.
+Instead of describing the algorithm defined by RFC 1951, I will explain later how to add nodes to the tree using the values calculated in this step. I find the original algorithm to be far more confusing than it is helpful in RFC 1951, but you may refer to it instead if you wish.
 
 ## How to build a huffman tree
 In essence, to add a node to a huffman tree we will need 3 things:
