@@ -29,7 +29,7 @@ As per the specification, certain chunks are required for decoders to properly d
 At this point, you will read IHDR for file information, then read the data from each IDAT chunk until you reach IEND. When IEND has been reached, you have read all of the compressed data and may move on to decoding.
 
 ## Compressed data
-PNG compressed data is stored in [ZLIB compressed data format](https://tools.ietf.org/rfc/rfc1950.txt) which internally implements the [DEFLATE compressed data format](https://tools.ietf.org/rfc/rfc1951.txt). If you do not wish to continue decoding from scratch at this point, you may use [zlib](https://zlib.net/) to decode the binary data. This means you will skip ahead to the filtering(LINK) section.
+PNG compressed data is stored in [ZLIB compressed data format](https://tools.ietf.org/rfc/rfc1950.txt) which internally implements the [DEFLATE compressed data format](https://tools.ietf.org/rfc/rfc1951.txt). If you do not wish to continue decoding from scratch at this point, you may use [zlib](https://zlib.net/) to decode the binary data. This means you will skip ahead to the [filtering section](https://github.com/Cattimus/png_decoder/wiki/How-does-this-project-work%3F/#removing-filters).
 
 Essentially, the compressed data format is one ZLIB stream consisting of a ZLIB header, followed by an unknown number of DEFLATE compressed chunks. In order to decode this data, we will need to have an understanding of both formats.
 
@@ -324,14 +324,47 @@ You will continue doing this until you read the end of block symbol in a block w
 ## Removing filters
 You are almost done, hooray! You now have filtered pixel data that has been decoded from the compressed block. Your job is to reverse those filtering functions, for this we will be looking to the [PNG specification](https://www.w3.org/TR/2003/REC-PNG-20031110/#9Filters) provided by W3. In it, we will find that individual "scanlines" of data have filters applied to them, and these filters are described in the byte immediately before the scanline. There are 5 filters defined by the PNG specification, but to understand them we first need to define some values:
 ```
-x: the current byte in the filtered data
-a: x - [length of pixel in bytes (for example 3 for RGB)]
-b: x - [size of a scanline in bytes (image.w * pixel_size)]
-c: x - [size of scanline in bytes] - [size of pixel in bytes]
+x: the current byte in the unprocessed data
+a: x - [length of pixel in bytes (for example 3 for RGB)] in the RECONSTRUCTED(defiltered) data
+b: x - [size of a scanline in bytes (image.w * pixel_size)] in the RECONSTRUCTED(defiltered) data
+c: x - [size of scanline in bytes] - [size of pixel in bytes] in the RECONSTRUCTED(defiltered) data
 ```
 
-Now that we have defined what these values are mathematically, we can define them logically.  
+Now that we have defined what these values are mathematically, we can define them logically:   
 `a` is the value in the pixel before x. For instance, if we're looking at pixel `(21,14).r` then `a` will be `(20,14).r`.  
 `b` is the value "above" x. if we're looking at `(21,14).g`, this value will be `(21,13).g`.  
-`c` is the value "above and behind" x. if we're looking at `(21,14).b`, this value will be `(20,13).b`.
+`c` is the value "above and behind" x. if we're looking at `(21,14).b`, this value will be `(20,13).b`.  
 
+Remember that every value besides x corresponds to the already reconstructed data and <b>NOT</b> the same array that holds x. When I refer to "x minus something", I mean the current position in the image's pixel array.
+
+The following will be a list of filters and how to reconstruct the original data:
+```
+0: none - This data is unfiltered and is copied directly
+1: sub - val = x + a
+2: up - val = x + b
+3: average - val = floor((a + b) / 2)
+4: paeth - val = x + paeth(a, b, c)
+```
+
+Paeth is a special algorithm defined by the PNG standard, and it can be referenced [here](https://www.w3.org/TR/2003/REC-PNG-20031110/#9Filter-type-4-Paeth). Once you have fully removed the filters from each scanline, you will have your decoded pixel data. Hooray!
+
+## Troubleshooting
+Here are some common issues you may run into in this project and how to diagnose them.
+
+### Segfaults or access violations in the decoding loop:
+Check if the copy function is accessing bounds before the start of the output array, this often happens when the huffman trees used to decode data are incorrectly constructed for whatever reason. You may have also made a mistake in the copy function itself and it's reading outside the bounds of the array even though the data is correct.
+
+The most likely culprits are huffman trees decoding incorrect symbols and causing the copy function to read an invalid location. Check both of these carefully to ensure this is not the case. If this is not the case, it's likely you've made a mistake elsewhere in your code and should be using a memory tool like [valgrind](https://valgrind.org/) to see what's going wrong. A debugger of your choice may be substituted but this is what I recommend.
+
+### Static huffman trees work fine but dynamic huffman trees have issues
+Ensure you have followed the steps correctly for creating the "alphabet tree" to decode the code lengths for the dynamic huffman trees. This step is much harder than it should be due to the strange order of the code lengths compared to their symbols. Also ensure that you are reversing the codes so that they will read correctly.
+
+Additionally ensure that the code to create your dynamic huffman trees is correct. This part may take quite a lot of debugging and prodding to figure out, as it's surprisingly easy to introduce bugs that aren't obvious to detect. Refer to [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt) for additional information I may have inadvertently left out in this documentation.
+
+### Segfaults or access violation in filter removal
+Make sure you're not accessing data outside of the bounds of your arrays. For instance, if you're on the first scanline and trying to fetch data for `b` or `c`, which requires a previous scanline, you will run into a segfault even if you don't use the resulting data. The same can happen with `a` if you're on the first pixel of a scanline. Carefully examine all of your indexes and calculate them out by hand to see if they are correct. Refer to the [W3 PNG specification](https://www.w3.org/TR/2003/REC-PNG-20031110/) for a more detailed but potentially harder to understand description of the requirements.
+
+### Image is decoded successfully but it's strange and warped
+This occurs most often because of mistakes in reversing the filtering algorithms used to encode the png. This can take some finesse especially in a language like C as you're accessing multiple arrays and being off by 1 can introduce some strange behavior. On the plus side, it does make some amazing digital art when you fail like this, I saved a few of my failed attempts when making this program.
+
+Check everything extremely carefully, re-examine all the bits of your filtering code that you think are correct and verify them with a pen and paper or medium of your choice to see where in each array your index is pointing. if you're still seeing issues, ensure when writing the resulting output file on windows you're using "rb" instead of "r" to write as a binary file. Use another image writing program such as the [stb image libraries](https://github.com/nothings/stb) to see if it's a mistake in your file writing code.
