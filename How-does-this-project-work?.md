@@ -2,20 +2,20 @@
 This project implements a PNG decoding algorithm as defined by [RFC 1950](https://tools.ietf.org/rfc/rfc1950.txt), [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt), and [W3 PNG specification](https://www.w3.org/TR/2003/REC-PNG-20031110/).
 
 ## Okay but how though?
-This will likely be a VERY long explanation of all the concepts required to decode a PNG image. If you are looking for some quick pointers on how to get started and not have everything explained (I guess spoiled would also be a word you could use), see the above documentation for specifications on how your implementation should work. You should be familiar with data structures, in particular binary trees and [huffman trees](http://homes.sice.indiana.edu/yye/lab/teaching/spring2014-C343/huffman.php). You must also be familiar with low-level programming and concepts such as [endianness](https://en.wikipedia.org/wiki/Endianness) or you may find this project excessively difficult.
+This will likely be a VERY long explanation of all the concepts required to decode a PNG image. If you are looking for some quick pointers on how to get started and not have everything explained (I guess spoiled would also be a word you could use), see the above documentation for specifications on how your implementation should work. You should be familiar with data structures, in particular binary trees and [huffman trees](http://homes.sice.indiana.edu/yye/lab/teaching/spring2014-C343/huffman.php) which is what I've decided to call a binary tree built primarily for decoding data that's been encoded using huffman coding. You must also be familiar with low-level programming and concepts such as [endianness](https://en.wikipedia.org/wiki/Endianness) or you may find this project excessively difficult.
 
 If you would like a full explanation of the steps required to decode a PNG image, then continue reading below.
 
 ## The basics
-The first thing you'll need to decode from a png is the header. the first 8 bits of a PNG file will be something called the file signature. This is a unique sequence of the following bytes: `0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A`. You will need to check this to ensure the file you are reading is actually a PNG. However, do not assume that just because a file has a PNG signature it is a PNG, somebody could easily use a PNG specifier on arbitrary data which will crash your program.
+The first thing you'll need to decode from a png is the header. the first 8 bytes of a PNG file will be something called the file signature. This is a unique sequence of the following bytes: `0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A`. You will need to check this to ensure the file you are reading is actually a PNG. However, do not assume that just because a file has a PNG signature it is a PNG, somebody could easily use a PNG signature on arbitrary data which will crash your program or introduce serious vulnerabilities. Always stop/exit if the data you are reading is not what you're expecting at any point in the process.
 
 A PNG file is broken into a series of "chunks". Each chunk is defined by the following data (in order as it appears in the file):
-1. a 4 byte length value
-2. a 4 byte chunk_type value
+1. 4-byte length value
+2. 4-byte chunk_type value
 3. length bytes of data
-4. CRC check
+4. 4-byte CRC check
 
-To read a chunk, you must read it's length (which is stored in big-endian format), it's chunk type specifier, then interact with the data accordingly, and skip CRC (for a simple decoder).
+To read a chunk, you must read it's length (which is stored in [big-endian format](https://en.wikipedia.org/wiki/Endianness#Example)), it's chunk type specifier, then interact with the data accordingly, and skip CRC (for a simple decoder).
 
 There are various chunks present in a PNG image. For a basic decoder you will only need to decode a few:
 - IHDR (file information chunk)
@@ -24,7 +24,7 @@ There are various chunks present in a PNG image. For a basic decoder you will on
 
 To see how to interact with each of these chunks, see the [W3 specification](https://www.w3.org/TR/2003/REC-PNG-20031110/#4Concepts.FormatTypes).
 
-As per the specification, certain chunks are required for decoders to properly decode a file. These are denoted by the first letter in the chunk identifier being capitalized. If you encounter a chunk that is required and your decoder does not recognize it, you should error out instead of attempting to continue execution. If a chunk is not required, it may be safely ignored.
+As per the specification, certain chunks are required for decoders to properly decode a file. These are denoted by the first letter in the chunk identifier being capitalized. If you encounter a chunk that is required and your decoder does not recognize it, you should error out instead of attempting to continue execution. If a chunk is not required, it may be safely ignored. Since this project is a simple decoder and not aiming for completeness, all unnecessary chunks are ignored.
 
 At this point, you will read IHDR for file information, then read the data from each IDAT chunk until you reach IEND. When IEND has been reached, you have read all of the compressed data and may move on to decoding.
 
@@ -36,9 +36,9 @@ Essentially, the compressed data format is one ZLIB stream consisting of a ZLIB 
 ## ZLIB:
 As per the [ZLIB specification](https://tools.ietf.org/rfc/rfc1950.txt), A zlib stream will always have 2 bytes preceding the compressed data. These are (in order) titled CMF and FLG.
 
-CMF contains information about the compression method. The first 3 bits of this value detail the compression method, which for PNG must always be 8 (DEFLATE). The remaining bits can be safely ignored for a decoder, they do not effect the rest of the data. Crucially to this step, bits have a specific order in both formats. Bits are read in the order of least significant bit (0x01) to most significant bit (0x80).
+CMF contains information about the compression method. The first 4 bits of this value detail the compression method, which for PNG must always be 8 (DEFLATE). The remaining bits can be safely ignored for a decoder, they do not effect the rest of the data. Crucially to this step, bits have a specific order in both formats. Bits are read in the order of least significant bit (0x01) to most significant bit (0x80).
 
-The easiest way to pull specific bits from a variable is to utilize bitwise and (&). This will allow you to "test" if certain bits are set or not. This is a concept you will become intimately familiar with as time goes on. Since we want the first 3 bits of our CMF variable, we will extract them using bitwise and like so: `CM = CMF & 0x03`. The binary representation of `0x03` is `0x00000111`. You will then be able to test to see if CM is 8 or not.
+The easiest way to pull specific bits from a variable is to utilize bitwise and (&). This will allow you to "test" if certain bits are set or not. This is a concept you will become intimately familiar with as time goes on. Since we want the first 3 bits of our CMF variable, we will extract them using bitwise and like so: `CM = CMF & 0x0F`. The binary representation of `0x0F` is `0x00001111`. You will then be able to test to see if CM is 8 or not.
 
 FLG contains information that is mostly irrelevant for our simple decoder. However, you will need to check if bit 5 (`0x20`) is set. If bit 5 is set, there is a preset dictionary which requires you to skip 4 bytes immediately after the ones you just read.
 
@@ -67,18 +67,14 @@ typedef struct Node
 }node;
 ```
 
-At first glance, it may look complicated, but it's not very. The first line is a `forward declaration`, this works exactly like a forward declaration for functions. We first declare something and then define it later. So why do we have to use that here? because our node contains pointers to other nodes, that's the only reason. The main thing our node holds is a `symbol`, which in this case is just a 32-bit integer. `is_leaf` is a flag used to see if a node has any children or not. If a node does not have children, it is said to be a `leaf` node (because it's on the very edge of a tree).
+At first glance, it may look complicated, but it's not very. The first line is a `forward declaration`, this works exactly like a forward declaration for functions. We first declare something and then define it later. So why do we have to use that here? because our node contains pointers to other nodes, that's the only reason. The main thing our node holds is a `symbol`, which in this case is just a 32-bit integer. `is_leaf` is a flag used to see if a node has any children or not. If a node does not have children, it is said to be a `leaf` node (because it's on the very edge of a tree and has no branches).
 
 A huffman tree in this context is a binary tree that has been initialized with values so that it may decode data that has been compressed using [huffman coding](http://homes.sice.indiana.edu/yye/lab/teaching/spring2014-C343/huffman.php). Once you have built such a tree, you can decode data from a compressed series of bytes by "pulling" one bit off of a binary data stream at a time. If that bit is 0, you traverse the tree to the left. If that bit is 1, you traverse the tree to the right. When you hit a "leaf" node, you have decoded a symbol.
 
 ## Setup to huffman trees
-This is the part where things get complicated. So complicated, in fact, that you may ask yourself "oh my god why did I choose this project" many, many times. But do not despair, I shall do my best to explain things in as simple a way as possible. The huffman trees that we will be building are defined in the compressed data. Huffman trees are built by using a series of code lengths, a code length how many bits are in a code. If you know the alphabet beforehand, you can construct a huffman tree with just that sequence of bit lengths. The sequence of steps to do so is defined in [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt), but the instructions there are somewhat nebulous and confusing if you're not a mathematician. I'm going to attempt to simplify them here.
+This is the part where things get complicated. I was frequently frustrated while making this project, and ran into a lot of roadblocks that were difficult to overcome. However, I shall do my best to explain things in a way that's as simple as possible.
 
-You require these things when attempting to create a huffman tree:
-- An alphabet
-- A series of code lengths. These are in the same order as the alphabet
-
-You may create a huffman tree using <b>only</b> a series of code lengths provided there is a known alphabet you are creating codes for. The code lengths will always follow the same order as the alphabet you're using.
+Huffman trees require at minimum 3 things to be built. They need a series of symbols otherwise known as an <b>alphabet</b>, this is the data stored by each node. They also require a <b>code</b>, a code is used to access the symbol held at a particular node by traversing the tree, the algorithm to generate these will be explained in more detail below. The final thing a huffman tree requires is a <b>code length</b>, the code length is the number of bits a code is stored using. The codes for a given tree may be calculated if you have a known alphabet and a series of code lengths (in the same order as the known alphabet). The sequence of steps to do so is defined in [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt), but the instructions there are somewhat nebulous and confusing if you're not well versed in mathematics and/or theoretical computer science. I'm going to attempt to simplify them here.
 
 Let's use the example provided by RFC 1951. We have the following alphabet: `A, B, C, D, E, F, G, H`. This alphabet will have the following bit lengths (in order). `3, 3, 3, 3, 3, 2, 4, 4`. that means the code for A will be 3 bits long, and the code for F will be 2 bits long. We then must implement this somewhat complicated algorithm to generate codes for this alphabet:
 ```
@@ -89,11 +85,13 @@ Let's use the example provided by RFC 1951. We have the following alphabet: `A, 
 
 ### Part 1: 
 In our example, we have:
-- 5 codes of length 3
-- 1 code of length 2
-- 2 codes of length 4
+```
+5 codes of length 3
+1 code of length 2
+2 codes of length 4
+```
 
-We store these values in an array called bl_count. `bl_count[n]` is the number of code lengths where n is the length. For example - `bl_count[3]` would be 5, `bl_count[2]` would be 1, and `bl_count[4]` would be 2. `bl_count[1]` would be 0 since we have no codes of length 1.
+We store these values in an array called bl_count. `bl_count[n]` is the number of times the code length `n` appears in the array. For example - `bl_count[3]` would be 5, `bl_count[2]` would be 1, and `bl_count[4]` would be 2. `bl_count[1]` would be 0 since we have no codes of length 1.
 
 ### Part 2: 
 In order to find the smallest code for each length, we implement this algorithm defined by rfc 1951:
@@ -127,7 +125,7 @@ H: 1111(15)
 
 Each bit in these codes represents a traversal of our binary tree. 0 is left and 1 is right. thus: 010 is left-right-left, 011 is left-right-right, 1110 is right-right-right-left. The symbol on our leaf node in this case is the letter of the alphabet. If we were given 010 then we would decode `A`, so on and so forth.
 
-Instead of describing the algorithm defined by RFC 1951, I will explain later how to add nodes to the tree using the values calculated in this step. I find the original algorithm to be far more confusing than it is helpful in RFC 1951, but you may refer to it instead if you wish.
+Instead of describing the algorithm defined by RFC 1951, I will explain later how to add nodes to the tree using the values calculated in this step. If you wish to have a more thorough understanding of the algorithm, you may reference RFC 1951 instead of this part of the documentation if you wish.
 
 ## How to build a huffman tree
 In essence, to add a node to a huffman tree we will need 3 things:
@@ -138,11 +136,11 @@ In essence, to add a node to a huffman tree we will need 3 things:
 Given these, we can add this node onto our tree. The steps are as follows:
 1. start at the root node
 2. pull a bit off the code, if it is 0 go left, if it is 1 go right
-3. if the node is NULL, create a new node there
+3. if the node we are stepping to is `NULL`, create a new empty node there and step to it
 4. continue until you've iterated for code_length times
 5. assign the current (leaf) node the value of symbol
 
-However, in the data stream, huffman codes are stored backwards. Why is this?
+It is worth noting that in the data stream, huffman codes are stored backwards. Why is this?
 
 .....
 
@@ -151,7 +149,7 @@ Just to frustrate us I guess, this is the `unadulterated pain` stream after all.
 So, to fix this, you must somehow <b>reverse</b> the code you pass to this function. This will allow you to traverse the tree properly and get the intended symbol. Following those steps, your node should be placed at the right location for decoding. Decoding is done in the same way as placing a node, when a bit is 0 you traverse left, when a bit is 1 you traverse right.
 
 ## Finally decoding
-Now that we understand how huffman trees work and how to build them, it's time to tackle the compressed data. The first thing you must know about the compressed data is it has certain requirements for your decoder. You must store at least the last 32kb of output data, as it may be referenced during the decoding process. The easiest (but potentially less efficient) method for doing this is to just store the entire output data all at once. Unless you are working with a very large PNG image, this should be possible. For the defiltering step you have another requirement to store previous data, but that will be discussed in more detail when we get to that point.
+Now that we understand how huffman trees work and how to build them, it's time to tackle the compressed data. The first thing you must know about the compressed data is it has certain requirements for your decoder. You must store at least the last 32kb of output data, as it may be referenced during the decoding process. The easiest (but potentially less efficient) method for doing this is to just store the entire output data all at once. Unless you are working with a very large PNG image, this should be feasible.
 
 At the start of each block of compressed data, there will be a small header that will specify the type of data the block holds and how we should interpret it. The first 3 bits of each block of data form this header.
 
@@ -198,7 +196,7 @@ Each of these will be explained further in their own subsection below, but for n
 
 Decoded values from 0 to 255 are literal bytes that are copied directly to the output stream. Value 256 is end of block. Values between 257 and 285 represent a length code, and may require reading extra bits to get the value. These extra bits are added to the minimum value to get the final value. Once a length code has been decoded, it will be followed immediately by a distance code which must be decoded using a different huffman tree. Since we are decoding both literal bytes and (length, distance) pairs, it is necessary to have at least <b>two</b> huffman trees to properly decode the data. One will store literal bytes and length codes, the other will store only distance data.
 
-Length distance pairs work like so: The length is the amount of data to be copied, the distance is how far back to go in the output data stream. As you can see, the maximum distance is 32,768 bytes (or 32kb) which is the minimum size required by your output buffer. Once at the index pointed to by the distance number, you will copy length bytes to the front of the output buffer. It may happen that you reach the end of the output buffer before you reach the end of length. In this case you will wrap back around to the starting point and copy the same data again. You will never go past the original ending point of the buffer. For instance, you have an output buffer that contains `0, 1, 2, 3, 4, 5`. Your length-distance pair is (256, 3). The correct output would be: `0, 1, 2, 3, 4, 5, 3, 4, 5, 3, 4, 5, 3, 4, 5...`.
+Length distance pairs work like so: The length is the number of bytes of data to copy, distance is the number of points backwards in the data stream you should start reading from. As you can see, the maximum distance is 32,768 bytes (or 32kb) which is the minimum size required by your output buffer. Once at the index pointed to by the distance number, you will copy length bytes to the front of the output buffer. It may happen that you reach the end of the output buffer before you reach the end of length. In this case you will wrap back around to the starting point and copy the same data again. You will never go past the original ending point of the buffer. For instance, you have an output buffer that contains `0, 1, 2, 3, 4, 5`. Your length-distance pair is (256, 3). The correct output would be: `0, 1, 2, 3, 4, 5, 3, 4, 5, 3, 4, 5, 3, 4, 5...`.
 
 ## Uncompressed blocks
 Uncompressed blocks contain raw binary data. In practice these are somewhat rare in a PNG image, however to be compliant you will need to support them lest your PNG decoder break on the first uncompressed block it encounters. Firstly you must skip to the next byte boundry, since you have read 3 bits and you may be at any arbitrary point in the bit stream. Next, you will read LEN and NLEN, which are both 16-bit (2 byte) integers. NLEN can be safely ignored as it is the "one's compliment" of LEN. LEN is the number of bytes of data that you will copy from the stream directly to the output stream. These bytes are not encoded in any way and thus do not require any special processing besides reading LEN and NLEN.
@@ -219,7 +217,7 @@ Blocks encoded using fixed huffman codes will always use the same huffman codes,
                                             11000111
 ```
 
-Here we are given a symbol as defined in the left hand column, a bit length as defined in the center column, and a code as defined in the right hand column. If you are inexperienced with reading binary/hex, I would recommend using an online binary converter such as [this](https://www.rapidtables.com/convert/number/binary-to-decimal.html) to find the decimal values to avoid misinterpreting a number.
+Here we are given a symbol as defined in the left hand column, a code length as defined in the center column, and a code as defined in the right hand column. If you are inexperienced with reading binary/hex, I would recommend using an online binary converter such as [this](https://www.rapidtables.com/convert/number/binary-to-decimal.html) to find the decimal values to avoid misinterpreting a number.
 
 The distance tree uses the following format:
 ```
@@ -244,7 +242,7 @@ node* static_distance()
     return to_return;
 }
 ```
-The add_node function takes parameters in the following order, `(tree*, symbol, code, code_length)`. If you recall earlier, the code must be reversed to function properly, so that is the function of reverse_bits. This should give you a correctly defined tree. This loop stops at 29 because distance codes 30 and 31 will never actually occur in the compressed data.
+The add_node function takes parameters in the following order, `(tree*, symbol, code, code_length)`. If you recall earlier, the code must be reversed to function properly, so that is the purpose of reverse_bits. This should give you a correctly constructed tree. The loop in the above example stops at 29 for the static tree because 30 and 31 will never actually be represented in the binary data. As such, it is not necessary to include them in the static trees.
 
 ## Dynamic huffman codes
 Dynamic huffman codes are quite challenging to work with, they are stored in a way that seems strange to my merely human brain, and their construction is non-trivial. The first thing we must do is read the header for this block. Immediately after the 3 bits you have previously read to get to this point (do not skip to the end of the boundry), you will read these values:  
@@ -256,8 +254,8 @@ Dynamic huffman codes are quite challenging to work with, they are stored in a w
 
 Now, if you're anything like me you may be thinking "the number of code length codes? what the heck?". Turns out whoever designed the PNG specification decided that having things encoded by huffman coding wasn't enough, the trees themselves are encoded using huffman coding. So we must create a tree to decode the code lengths to form our two dynamic trees in order to decode the data. Confused yet? Yeah I know how you feel.
 
-### Alphabet tree
-To make matters even worse, these code lengths for the "alphabet tree" which is used to decode the two other trees isn't stored in a normal person order, like say, 0 to 18. That would be far too easy. Instead they are stored in the following order: `16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15`. Wow... that's great. In order to actually make this work with my code, I implemented a lookup table to be able to index from 0 to 18 in a linear order, if you wish to copy-paste that table for your own code, here it is:
+### Code length tree
+To make matters even worse, these code lengths for the "code length tree" (which is used to decode the two other trees) isn't stored in a normal person order, like say, 0 to 18. That would be far too easy. Instead they are stored in the following order: `16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15`. Wow... that's great. In order to actually make this work with my code, I implemented a lookup table to be able to index from 0 to 18 in a linear order, if you wish to copy-paste that table for your own code, here it is:
 ```C
 static uint32_t alphabet_indexes[] = {3, 17, 15, 13, 11, 9, 7, 5, 4, 6, 8, 10, 12, 14, 16, 18, 0, 1, 2};
 ```
@@ -268,9 +266,9 @@ You must now:
 3. Iterate from 0 to 18 in a loop. The code length will be `code_lengths[lookup_table[loop_count]]`. if the code length is 0 then the code is ignored and not used. The code is `next_code[code_length]`. the symbol will be `loop_count`.
 4. Regret taking on this project when inevitably none of this works and you can't figure out why.
 
-If you get stuck at this step and can't figure out how to make things work, I recommend reading [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt) carefully from cover to cover and taking notes. This process is very nebulous and confusing. The lookup table mentioned above is to allow you to assign nodes in sequential order from 0 to 18. I find that is easier and more correct than trying to add them in a random order. Feel free to also reference the [source code for this project](https://github.com/Cattimus/png_decoder/tree/main/src) for ideas on how to implement these things.
+If you get stuck at this step and can't figure out how to make things work, I recommend reading [RFC 1951](https://tools.ietf.org/rfc/rfc1951.txt) carefully from cover to cover and taking notes. This process may be very confusing and cause many obscure bugs. The lookup table mentioned above is to allow you to assign nodes in sequential order from 0 to 18. I find that is easier and more correct than trying to add them in the order they are provided. Feel free to also reference the [source code for this project](https://github.com/Cattimus/png_decoder/tree/main/src) for ideas on how to implement these things.
 
-Once you have created an alphabet tree, you must use it to decode HLIT + 257 code lengths for the literal/length tree, and HDIST + 1 code lengths for the distance tree. The decoding algorithm using the tree is defined again by RFC 1951:
+Once you have created an alphabet tree, you must use it to decode (HLIT + 257) code lengths for the literal/length tree, and (HDIST + 1) code lengths for the distance tree. The decoding algorithm using the tree is defined again by RFC 1951:
 ```
 
                0 - 15: Represent code lengths of 0 - 15
@@ -286,12 +284,12 @@ Once you have created an alphabet tree, you must use it to decode HLIT + 257 cod
                        (7 bits of length)
 ```
 
-The code to do this in my project is a bit too long to link in this documentation, but it is located in the file `png.c`, in a function called `decode_dynamic_tree`. After you have done this, you should have arrays that contain the code lengths for the distance and alphabet trees.
+The code to do this in my project is a bit too long to link in this documentation, but it is located in the file `png.c`, in a function called `decode_dynamic_tree`. After you have done this, you should have arrays that contain the code lengths for the literal/length and distance trees (in that order).
 
 ### Creating dynamic trees
 Now that you have the code lengths for these trees, you will follow the same steps to create each dynamic tree:
-1. Use the algorithms defined [above](https://github.com/Cattimus/png_decoder/wiki/How-does-this-project-work%3F/#setup-to-huffman-trees) to find bl_count and next_code
-2. Iterate sequentially through codes, for literal/length, you will start at 0 and move to 285. The code length is stored in the array you decoded earlier. The code is the counter in the loop reversed. the symbol is the counter in the loop. If a code length is 0, the value is ignored and nothing is added to the tree.
+1. Use the algorithms defined [above](https://github.com/Cattimus/png_decoder/wiki/How-does-this-project-work%3F/#setup-to-huffman-trees) to find `bl_count` and `next_code`
+2. Iterate sequentially through codes, for literal/length, you will start at 0 and move to 285. The code length is stored in the array you decoded earlier. If the code length for this particular code is 0, it will not be used and should be skipped. The symbol for this node is the loop counter. The code is stored in `next_code[code_length]`. Don't forget to increment `next_code[code_length]` after you have used it in this step.
 
 This process will often be long and frustrating to debug, and very prone to simple errors, if you get stuck remember to read sections of the documentation carefully and refer to the original documentation for things which I have explained inadequately. I don't particularly claim to have more complete documentation, I just hope to create documentation that is slightly easier to understand for normal people.
 
@@ -319,7 +317,7 @@ For a simple explanation of each case:
 `Value of 256:` block has ended, read new block  
 `Value between 257 and 285:` this is a length/distance pair. Read any possible extra bits, decode distance value, decode any possible extra bits, perform copy operation
 
-You will continue doing this until you read the end of block symbol in a block which has `bfinal` set to 1 in a header block. At that point, you have decoded all of the data held in this PNG file. If you find that you have values which don't make sense like (length,distance) pairs that point to before the output data or infinitely looping compressed blocks, you have made a mistake either in the construction of your huffman trees or in reading header blocks. In order to verify correctness of your algorithm, you will need to make sure that your program reads to the final block of multiple different types of PNGs, if it works correctly and consistently, you've done it. However, your job still isn't done yet. PNG pixel data is filtered before it is encoded, so you will have to remove the filtering step before you will have actual pixel data.
+You will continue doing this until you read the end of block symbol in a block which has `bfinal` set to 1 in a header block. At that point, you have decoded all of the data held in this PNG file. If you find that you have values which don't make sense like (length,distance) pairs that point to a location before the start of the output data array or infinitely looping compressed blocks, you have made a mistake either in the construction of your huffman trees or in reading header blocks. The easiest way to verify the correctness of your program is to read many different types of PNG files and see if the output is about what you would expect. If the output makes sense, it's likely that you've correctly implemented the algorithms. However, your job still isn't done yet. PNG pixel data is filtered before it is encoded, so you will have to remove the filtering step before you will have actual pixel data.
 
 ## Removing filters
 You are almost done, hooray! You now have filtered pixel data that has been decoded from the compressed block. Your job is to reverse those filtering functions, for this we will be looking to the [PNG specification](https://www.w3.org/TR/2003/REC-PNG-20031110/#9Filters) provided by W3. In it, we will find that individual "scanlines" of data have filters applied to them, and these filters are described in the byte immediately before the scanline. There are 5 filters defined by the PNG specification, but to understand them we first need to define some values:
@@ -346,7 +344,28 @@ The following will be a list of filters and how to reconstruct the original data
 4: paeth - val = x + paeth(a, b, c)
 ```
 
-Paeth is a special algorithm defined by the PNG standard, and it can be referenced [here](https://www.w3.org/TR/2003/REC-PNG-20031110/#9Filter-type-4-Paeth). Once you have fully removed the filters from each scanline, you will have your decoded pixel data. Hooray!
+Paeth is a special algorithm defined by the PNG standard, and it can be referenced [here](https://www.w3.org/TR/2003/REC-PNG-20031110/#9Filter-type-4-Paeth). My implementation of this is the following code block:
+```C
+static int32_t paeth(int32_t a, int32_t b, int32_t c)
+{
+	int32_t p = a + b - c;
+	int32_t pa = abs(p - a);
+	int32_t pb = abs(p - b);
+	int32_t pc = abs(p - c);
+	if (pa <= pb && pa <= pc)
+	{
+		return a;
+	}
+	else if (pb <= pc)
+	{
+		return b;
+	}
+
+	return c;
+}
+```
+
+Once you have fully removed the filters from each scanline, you will have your decoded pixel data. Congratulations!
 
 ## Troubleshooting
 Here are some common issues you may run into in this project and how to diagnose them.
